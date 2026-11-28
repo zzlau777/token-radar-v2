@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/zzlau777/token-radar-v2/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/zzlau777/token-radar-v2/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Token Radar (model radar-3): every pre-token protocol in the sealed DefiLlama snapshot, ranked by the implied value of its launch — a fitted two-part model, not hand-set multiples — with a six-step costed farm plan for each one.
+Token Radar (model radar-3): every pre-token protocol in the sealed DefiLlama snapshot, ranked by the implied value of its launch — a fitted two-part model, not hand-set multiples — with a six-step costed farm plan for each one, and a net farm verdict on every row: what one wallet expects to keep, per active hour, after the plan's gas.
 
 ## Run it
 
@@ -38,6 +38,12 @@ Intervals from leave-one-out residuals: 47.8% of held-out market caps fall insid
 Dropped on the blind tests, with the numbers on the dashboard: 7-day growth and the category effect (value curve); 7-day growth, category token-share and log chains (P(token)).
 
 The board covers all 40 watchlist protocols plus every other launchable pre-token protocol in the snapshot (198 rows); wrapped, staked, bridged and exchange products are set aside with their reasons, and the 24 biggest live tokens are shown at the market's own value.
+
+## Farm verdicts and the full accounting
+
+Every row is banded FARM, THIN or SKIP from its own numbers, under assumptions the dashboard's method section prints: the launch sets aside 5% of its implied value for early users, split across 10,000 qualifying wallets, so one wallet's expected capture is implied value × 5% ÷ 10,000; the net is that capture minus the plan's gas (capital returns on unwind and is not a cost), spread over the plan's active minutes — FARM at ≥ $20/h, THIN from $0/h, SKIP below. On this snapshot: 27 FARM, 84 THIN, 87 SKIP.
+
+The accounting closes over the whole snapshot: 758 protocols = 198 ranked + 416 already trading + 144 set aside, and the dashboard's cover strip prints the validation numbers (LOO ×3.04, walk-forward ×2.04, CV Brier 0.2145, interval coverage) next to that ledger.
 
 ---
 

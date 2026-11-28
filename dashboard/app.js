@@ -36,6 +36,19 @@
   function fmtProb(n) {
     return n === null || n === undefined || !isFinite(n) ? 'n/a' : (n * 100).toFixed(1) + '%';
   }
+  function fmtSignedUsd(n) {
+    if (n === null || n === undefined || !isFinite(n)) return 'n/a';
+    return (n < 0 ? '-' : '') + fmtUsd(Math.abs(n));
+  }
+  function fmtNetPerHour(n) {
+    if (n === null || n === undefined || !isFinite(n)) return 'n/a';
+    return (n < 0 ? '-' : '+') + '$' + Math.abs(n).toFixed(2) + '/h';
+  }
+  function bandCounts() {
+    var bands = { FARM: 0, THIN: 0, SKIP: 0 };
+    DATA.rows.forEach(function (r) { bands[r.farm_band]++; });
+    return bands;
+  }
   // The fitted model, in one function: value-if-token is a power curve in TVL fitted on the
   // comparable live tokens, times the odds the protocol ever issues one. The page checks it
   // against the row's own implied value.
@@ -130,6 +143,7 @@
       else if (key === 'growth') d = (a.change_7d || 0) - (b.change_7d || 0);
       else if (key === 'age') d = (a.age_days || 0) - (b.age_days || 0);
       else if (key === 'ptoken') d = a.p_token - b.p_token;
+      else if (key === 'net') d = a.farm_net_per_hour - b.farm_net_per_hour;
       else if (key === 'name') d = a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
       if (d === 0) d = a.slug < b.slug ? -1 : 1;
       return d * state.dir;
@@ -164,6 +178,7 @@
       hr.appendChild(sortTh('P(token)', 'ptoken', 'num'));
       hr.appendChild(sortTh('Value if token', 'implied', 'num'));
       hr.appendChild(sortTh('Implied value', 'implied', 'num'));
+      hr.appendChild(sortTh('Farm verdict', 'net', 'num'));
       thead.appendChild(hr);
       table.appendChild(thead);
       var tbody = el('tbody');
@@ -190,6 +205,10 @@
         bar.firstChild.style.width = Math.max(2, Math.round((r.implied_value_usd / maxImplied) * 100)) + '%';
         vTd.appendChild(bar);
         tr.appendChild(vTd);
+        var fTd = el('td', { class: 'num' });
+        fTd.appendChild(el('span', { class: 'band band-' + r.farm_band.toLowerCase() }, r.farm_band));
+        fTd.appendChild(el('div', { class: 'range' }, fmtNetPerHour(r.farm_net_per_hour)));
+        tr.appendChild(fTd);
         tr.addEventListener('click', function () { state.selected = r.slug; setHash(); render(); });
         tbody.appendChild(tr);
       });
@@ -303,6 +322,11 @@
     var res = el('div', { class: 'res' }, '= implied value  ' + fmtUsd(row.implied_value_usd) + (recomputed === row.implied_value_usd ? '  ✓ recomputed in this page' : ''));
     box.appendChild(res);
     d.appendChild(box);
+    var fm = DATA.farm_model;
+    var nvp = el('p', { class: 'netverdict' });
+    nvp.appendChild(el('span', { class: 'band band-' + row.farm_band.toLowerCase() }, row.farm_band));
+    nvp.appendChild(document.createTextNode(' net ' + fmtSignedUsd(row.farm_net_usd) + ' ≈ ' + fmtNetPerHour(row.farm_net_per_hour) + ' — one wallet\u2019s expected capture is ' + fmtUsd(row.farm_capture_usd) + ' (the launch sets aside ' + (fm.pool_share * 100) + '% of implied value for early users, split across ' + fm.qualifying_wallets.toLocaleString('en-US') + ' qualifying wallets), minus the plan\u2019s gas; the $' + row.farm_capital + ' of capital is not a cost, it comes back on unwind. The assumptions are stated under \u201cFarm verdicts\u201d in the method below.'));
+    d.appendChild(nvp);
     d.appendChild(el('h3', null, 'Farm plan — six steps'));
     var ol = el('ol', { class: 'steps' });
     var steps = row.farm_steps || [];
@@ -407,6 +431,12 @@
     sec.appendChild(el('p', null, 'P(token) trials (Brier score, lower is better):'));
     sec.appendChild(trialTable(t.trials, 'CV Brier'));
 
+    sec.appendChild(el('h3', null, 'Farm verdicts — net of cost, under stated assumptions'));
+    var fm2 = DATA.farm_model;
+    var bc = bandCounts();
+    sec.appendChild(el('p', null, 'Every row carries a verdict on its farm, priced from the row\u2019s own numbers — never a hand-set label. The launch is assumed to set aside ' + (fm2.pool_share * 100) + '% of its implied value for early users, split across ' + fm2.qualifying_wallets.toLocaleString('en-US') + ' qualifying wallets, so one wallet\u2019s expected capture is implied value \u00d7 ' + (fm2.pool_share * 100) + '% \u00f7 ' + fm2.qualifying_wallets.toLocaleString('en-US') + '. The net is that capture minus the plan\u2019s gas, from the same cost model that prices the six steps; the capital is not subtracted, it comes back when the farm unwinds. Spread over the plan\u2019s active minutes: at or above $' + fm2.farm_min_per_hour + '/h the verdict is FARM, from $' + fm2.thin_min_per_hour + '/h up it is THIN, below that SKIP. On this snapshot the board reads ' + bc.FARM + ' FARM, ' + bc.THIN + ' THIN and ' + bc.SKIP + ' SKIP. The verdict moves with the assumptions — halve the qualifying wallets and every capture doubles — so the assumptions are printed here rather than buried, and the board\u2019s last column shows the net $/h each row earns under them.'));
+    sec.appendChild(el('p', null, 'The accounting closes: the snapshot holds ' + DATA.total_size + ' protocols, and every one is on this page — ' + DATA.board_size + ' ranked on the board, ' + DATA.live_total + ' already trading (the ' + DATA.live_size + ' biggest are listed under Already trading), and ' + DATA.excluded_size + ' set aside with their reasons under Set aside. ' + DATA.board_size + ' + ' + DATA.live_total + ' + ' + DATA.excluded_size + ' = ' + DATA.total_size + '.'));
+
     sec.appendChild(el('h3', null, 'Category reference — every category, not a price'));
     sec.appendChild(el('p', null, 'Median market-cap-per-TVL among the comparable live tokens in each category, for reference only. Nothing here prices a row: the fitted curve does. Global median ' + DATA.global_multiple.toFixed(2) + 'x across ' + DATA.multiples.reduce(function (n, m) { return n + m.live_count; }, 0) + ' live protocols.'));
     var ct = el('table');
@@ -453,6 +483,16 @@
     });
     app.appendChild(stats);
 
+    var strip = el('div', { class: 'strip' });
+    var bands = bandCounts();
+    strip.appendChild(el('span', { class: 'strip-label' }, 'Checked, not claimed'));
+    strip.appendChild(el('span', null, 'Value curve LOO ×' + fit.value.loo.toFixed(2) + ' · walk-forward ×' + fit.value.walk_forward.toFixed(2) + ' (flat multiple ×' + fit.value.loo_flat.toFixed(2) + ' / ×' + fit.value.walk_forward_flat.toFixed(2) + ')'));
+    strip.appendChild(el('span', null, 'P(token) CV Brier ' + fit.token.cv_brier.toFixed(4) + ' vs ' + fit.token.cv_baseline.toFixed(4) + ' baseline'));
+    strip.appendChild(el('span', null, 'Intervals cover ' + (fit.value.calib_p25_p75 * 100).toFixed(1) + '% inside P25–P75 (nominal 50%), ' + (fit.value.calib_p10_p90 * 100).toFixed(1) + '% inside P10–P90'));
+    strip.appendChild(el('span', null, 'All ' + DATA.total_size + ' protocols accounted for: ' + DATA.board_size + ' ranked + ' + DATA.live_total + ' already trading + ' + DATA.excluded_size + ' set aside'));
+    strip.appendChild(el('span', null, 'Farm verdicts: ' + bands.FARM + ' FARM · ' + bands.THIN + ' THIN · ' + bands.SKIP + ' SKIP'));
+    app.appendChild(strip);
+
     var tabs = el('div', { class: 'tabs' });
     [['board', 'Pre-token board (' + DATA.board_size + ')'], ['live', 'Already trading (' + DATA.live_size + ')'], ['excluded', 'Set aside (' + DATA.excluded_size + ')']].forEach(function (t) {
       var b = el('button', { class: 'tab', 'aria-selected': state.tab === t[0] ? 'true' : 'false' }, t[1]);
@@ -479,7 +519,7 @@
       ch.addEventListener('change', function () { state.chain = ch.value; setHash(); render(); });
       controls.appendChild(ch);
       var sort = el('select', { 'aria-label': 'Sort by' });
-      [['implied', 'Sort: implied value'], ['tvl', 'Sort: TVL'], ['growth', 'Sort: 7-day growth'], ['age', 'Sort: age'], ['ptoken', 'Sort: P(token)'], ['name', 'Sort: name']].forEach(function (o) {
+      [['implied', 'Sort: implied value'], ['net', 'Sort: farm verdict (net $/h)'], ['tvl', 'Sort: TVL'], ['growth', 'Sort: 7-day growth'], ['age', 'Sort: age'], ['ptoken', 'Sort: P(token)'], ['name', 'Sort: name']].forEach(function (o) {
         sort.appendChild(el('option', { value: o[0] }, o[1]));
       });
       sort.value = state.sort;

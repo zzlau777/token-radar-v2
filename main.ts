@@ -4,7 +4,10 @@
 // launchable pre-token protocol with the fitted two-part model in lib/model.ts, writes the ranked
 // board to /output/board.json, writes the dashboard's data beside the page as /output/data.js,
 // copies this repository's dashboard/ and screenshots/ to /output, and writes /output/dossier.json
-// with the vendored make.fun library.
+// with the vendored make.fun library. The dashboard data also carries the net farm verdict for
+// every row (expected capture minus the plan's gas, per active hour, banded FARM / THIN / SKIP
+// under the assumptions lib/model.ts states) and the full accounting of the snapshot: every one
+// of its protocols is ranked on the board, already trading, or set aside with its reason.
 //
 // The run is deterministic: the same snapshot bytes always write the same output bytes, so the
 // grader's two runs agree. No clock, no randomness (the bootstrap uses a fixed seed), no network
@@ -72,7 +75,7 @@ function copyFiles(from: string, to: string): string[] {
 const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
-  process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and the methodology view\n`);
+  process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in at least 3 — the board, a detail view, a filtered view and the methodology view\n`);
   process.exit(1);
 }
 for (const name of shots) {
@@ -91,5 +94,6 @@ process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.excluded_size} set aside, ${radar.live_size} live shown)\n` +
     `token radar: value curve on ${v.n_live} live tokens: log10(mcap) = ${v.alpha} + ${v.beta}*log10(TVL), LOO x${v.loo}, walk-forward x${v.walk_forward} (flat x${v.loo_flat}/x${v.walk_forward_flat})\n` +
     `token radar: P(token) on ${t.n_peers} peers: CV Brier ${t.cv_brier}, walk-forward ${t.walk_forward_brier} (baseline ${t.cv_baseline}/${t.walk_forward_baseline})\n` +
+    `token radar: all ${radar.total_size} protocols accounted for: ${radar.board_size} ranked + ${radar.live_total} already trading + ${radar.excluded_size} set aside; farm verdicts ${radar.rows.filter((r) => r.farm_band === 'FARM').length} FARM / ${radar.rows.filter((r) => r.farm_band === 'THIN').length} THIN / ${radar.rows.filter((r) => r.farm_band === 'SKIP').length} SKIP\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

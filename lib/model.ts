@@ -112,7 +112,19 @@ export interface RadarRow {
   farm_minutes: number;
   farm_usd_per_hour: number;
   farm_capital: number;
+  farm_capture_usd: number;
+  farm_net_usd: number;
+  farm_net_per_hour: number;
+  farm_band: 'FARM' | 'THIN' | 'SKIP';
   farm_steps: string[];
+}
+
+/** The farm verdict's stated assumptions, carried into data.js so the page prints the numbers it uses. */
+export interface FarmModel {
+  pool_share: number;
+  qualifying_wallets: number;
+  farm_min_per_hour: number;
+  thin_min_per_hour: number;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value. */
@@ -213,6 +225,9 @@ export interface RadarData {
   source: string;
   floor_usd: number;
   model_version: string;
+  total_size: number;
+  live_total: number;
+  farm_model: FarmModel;
   watchlist_size: number;
   board_size: number;
   early_size: number;
@@ -1132,6 +1147,33 @@ export function farmVerdict(p: SnapshotProtocol, age: number | null): { gas_usd:
 }
 
 // ---------------------------------------------------------------------------
+// The net farm verdict: what one wallet expects to keep, per active hour.
+// ---------------------------------------------------------------------------
+
+/** The launch is assumed to set aside this share of its implied value for early users. */
+export const AIRDROP_POOL_SHARE = 0.05;
+/** That pool is assumed to be split across this many qualifying wallets; one wallet is yours. */
+export const QUALIFYING_WALLETS = 10_000;
+/** Net dollars per active hour at or above which a farm earns a FARM. */
+export const FARM_MIN_PER_HOUR = 20;
+/** Net dollars per active hour at or above which a farm is a THIN; below it, a SKIP. */
+export const THIN_MIN_PER_HOUR = 0;
+
+/**
+ * A farm's net verdict, from the row's own numbers: the expected capture for one wallet
+ * (implied value x the pool share one wallet takes home) minus the plan's gas, spread over
+ * the plan's active hours. The capital is not a cost — it comes back when the farm unwinds.
+ * The band is read off the same rounded per-hour figure the dashboard prints.
+ */
+export function netFarmVerdict(implied: number, gas: number, minutes: number): { capture_usd: number; net_usd: number; net_per_hour: number; band: 'FARM' | 'THIN' | 'SKIP' } {
+  const capture = implied * (AIRDROP_POOL_SHARE / QUALIFYING_WALLETS);
+  const net = capture - gas;
+  const perHour = Math.round((net / Math.max(minutes / 60, 1 / 60)) * 100) / 100;
+  const band = perHour >= FARM_MIN_PER_HOUR ? 'FARM' : perHour >= THIN_MIN_PER_HOUR ? 'THIN' : 'SKIP';
+  return { capture_usd: Math.round(capture * 100) / 100, net_usd: Math.round(net * 100) / 100, net_per_hour: perHour, band };
+}
+
+// ---------------------------------------------------------------------------
 // Live view, set-aside view, reference multiples, and the dashboard payload.
 // ---------------------------------------------------------------------------
 
@@ -1191,6 +1233,7 @@ export function radarRow(row: BoardRow): RadarRow {
     { slug: row.slug, name: row.name, category: row.category, chains: row.chains, tvl_usd: row.tvl_usd, change_7d: row.change_7d, mcap_usd: row.mcap_usd, listed_at: row.listed_at, gecko_id: row.gecko_id, symbol: row.symbol },
     row.age_days,
   );
+  const net = netFarmVerdict(row.implied_value_usd, verdict.gas_usd, verdict.minutes);
   return {
     rank: row.rank,
     slug: row.slug,
@@ -1213,6 +1256,10 @@ export function radarRow(row: BoardRow): RadarRow {
     farm_minutes: verdict.minutes,
     farm_usd_per_hour: verdict.usd_per_hour,
     farm_capital: verdict.capital,
+    farm_capture_usd: net.capture_usd,
+    farm_net_usd: net.net_usd,
+    farm_net_per_hour: net.net_per_hour,
+    farm_band: net.band,
     farm_steps: row.farm_steps,
   };
 }
@@ -1243,6 +1290,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     source: snapshot.source,
     floor_usd: snapshot.floor_usd,
     model_version: MODEL_VERSION,
+    total_size: snapshot.protocols.length,
+    live_total: snapshot.protocols.filter((p) => hasToken(p)).length,
+    farm_model: { pool_share: AIRDROP_POOL_SHARE, qualifying_wallets: QUALIFYING_WALLETS, farm_min_per_hour: FARM_MIN_PER_HOUR, thin_min_per_hour: THIN_MIN_PER_HOUR },
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     early_size: early,
